@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'core/ai_review.dart';
 import 'state.dart';
-import 'ui/cables_screen.dart';
-import 'ui/currents_screen.dart';
-import 'ui/network_screen.dart';
-import 'ui/ozz_screen.dart';
-import 'ui/verify_screen.dart';
+import 'ui/ai_check_screen.dart';
 
-const appVersion = '0.1.0';
+const appVersion = '0.2.0';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +20,7 @@ class RzaApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Калькулятор уставок РЗиА',
+      title: 'Проверка РЗиА',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: const Color(0xFF1F5FA8), useMaterial3: true),
       darkTheme: ThemeData(
@@ -35,13 +32,6 @@ class RzaApp extends StatelessWidget {
   }
 }
 
-class _Tab {
-  final String label;
-  final IconData icon;
-  final Widget Function() build;
-  const _Tab(this.label, this.icon, this.build);
-}
-
 class HomePage extends StatefulWidget {
   final AppState app;
   const HomePage({super.key, required this.app});
@@ -50,66 +40,95 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  int idx = 0;
-  late final List<_Tab> tabs = [
-    _Tab('Уставки', Icons.bolt, () => const CurrentsScreen()),
-    _Tab('ОЗЗ', Icons.electrical_services, () => OzzScreen(app: widget.app)),
-    _Tab('Сеть', Icons.hub, () => NetworkScreen(app: widget.app)),
-    _Tab('Проверка', Icons.fact_check, () => const VerifyScreen()),
-    _Tab('База', Icons.cable, () => CablesScreen(app: widget.app)),
-  ];
-  late final List<Widget> pages = [for (final t in tabs) t.build()];
+  @override
+  void initState() {
+    super.initState();
+    widget.app.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.app.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  Future<void> _keyDialog() async {
+    final ctl = TextEditingController(text: widget.app.apiKey);
+    final res = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('API-ключ Claude'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Ключ создаётся на console.anthropic.com → API Keys. '
+              'Хранится только на этом устройстве. Оплата — по факту проверок в вашем аккаунте Anthropic.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: ctl,
+            obscureText: true,
+            decoration: const InputDecoration(
+                labelText: 'sk-ant-...', border: OutlineInputBorder()),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Сохранить')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (res != null) widget.app.setApiKey(res);
+  }
 
   void _about() {
     showAboutDialog(
       context: context,
-      applicationName: 'Калькулятор уставок РЗиА',
+      applicationName: 'Проверка схем и уставок РЗиА',
       applicationVersion: appVersion,
       children: const [
-        Text('Терминалы НПП «Микропроцессорные технологии»: Алтей-01, Лютик, Лютик-плюс.\n\n'
-            'Методика: «Методические указания по расчёту и выбору уставок цифровых устройств РЗ 6–35 кВ "Алтей" и "Лютик"», ред. 15.11.2026, и РЭ терминалов.\n\n'
-            'В следующих версиях: БМРЗ (НТЦ Механотроника), Проектировщик (схемы и спецификация в PDF), Конфигуратор (файлы конфигурации терминалов).\n\n'
-            'Результаты расчёта требуют проверки инженером РЗА.'),
+        Text('Терминалы НПП «Микропроцессорные технологии»: Алтей-01, Лютик, Лютик-плюс и др.\n\n'
+            'Проверка выполняется ИИ Claude по базе знаний: методика МТ (ред. 15.11.2026), РЭ терминалов, карты клемм, ПУЭ, ГОСТ. '
+            'Нужен интернет и API-ключ.\n\n'
+            'Результат — отчёт Word, где места для исправления выделены жёлтым. Замечания требуют проверки инженером РЗА.'),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width > 900;
-    final body = IndexedStack(index: idx, children: pages);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tabs[idx].label == 'Уставки' ? 'Калькулятор уставок РЗиА' : tabs[idx].label),
-        actions: [IconButton(onPressed: _about, icon: const Icon(Icons.info_outline))],
-      ),
-      body: wide
-          ? Row(children: [
-              NavigationRail(
-                selectedIndex: idx,
-                labelType: NavigationRailLabelType.all,
-                onDestinationSelected: (i) => setState(() => idx = i),
-                destinations: [
-                  for (final t in tabs)
-                    NavigationRailDestination(icon: Icon(t.icon), label: Text(t.label)),
-                ],
-              ),
-              const VerticalDivider(width: 1),
-              Expanded(
-                  child: Center(
-                      child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1100), child: body))),
-            ])
-          : body,
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              selectedIndex: idx,
-              onDestinationSelected: (i) => setState(() => idx = i),
-              destinations: [
-                for (final t in tabs) NavigationDestination(icon: Icon(t.icon), label: t.label),
-              ],
+    final hasKey = widget.app.apiKey.isNotEmpty;
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Проверка РЗиА'),
+          actions: [
+            IconButton(
+              tooltip: 'API-ключ',
+              onPressed: _keyDialog,
+              icon: Icon(hasKey ? Icons.key : Icons.key_off,
+                  color: hasKey ? null : Theme.of(context).colorScheme.error),
             ),
+            IconButton(onPressed: _about, icon: const Icon(Icons.info_outline)),
+          ],
+          bottom: const TabBar(tabs: [
+            Tab(icon: Icon(Icons.schema), text: 'Проверка схем'),
+            Tab(icon: Icon(Icons.tune), text: 'Проверка уставок'),
+          ]),
+        ),
+        body: TabBarView(children: [
+          _page(AiCheckPanel(app: widget.app, kind: ReviewKind.scheme)),
+          _page(AiCheckPanel(app: widget.app, kind: ReviewKind.settings)),
+        ]),
+      ),
     );
   }
+
+  Widget _page(Widget child) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: ListView(padding: const EdgeInsets.all(16), children: [child]),
+        ),
+      );
 }
