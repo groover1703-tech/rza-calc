@@ -74,16 +74,25 @@ jobs:
           name: rza-calc-windows
           path: rza-calc-windows.zip
 
+  # Релиз создаётся на каждый push в main: тег берётся из версии в pubspec.yaml (v0.1.0 и т.д.),
+  # файлы релиза с тем же тегом перезаписываются.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: echo "v=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: Калькулятор уставок РЗиА v${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
           files: |
             rza-calc.apk
             rza-calc-windows.zip
